@@ -7,8 +7,9 @@ estadísticas del período, genera un reporte en **Markdown + CSV** y envía una
 **alerta opcional** (webhook o ntfy) cuando una divisa se mueve más que un
 umbral configurable.
 
-Caso de uso real: un freelancer que cobra en **USD** y quiere seguir la fuerza
-del dólar frente a una canasta de divisas, con un reporte diario automático.
+Caso de uso de ejemplo (no es un cliente): un freelancer que cobra en **USD**
+y quiere seguir la fuerza del dólar frente a una canasta de divisas (EUR, BRL,
+MXN, GBP y JPY), con un reporte diario automático.
 
 > Demo de portafolio para el **Servicio 2 (automatización e integraciones)**.
 > El mismo patrón —"fuente pública → procesar → reporte + aviso"— se adapta a
@@ -41,7 +42,7 @@ config.yaml ─▶ API Frankfurter (BCE) ─▶ serie diaria
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env            # solo si quieres alertas
+cp .env.example .env            # plantilla de variables para las alertas; el programa no la carga solo (ver «Alertas»)
 
 python -m fx_report.cli -c config.example.yaml            # reporte + alerta
 python -m fx_report.cli -c config.example.yaml --no-notify  # solo reporte
@@ -68,6 +69,9 @@ sigue la fuerza del USD frente a una canasta. Para CLP se usaría otra fuente.)
 - `WEBHOOK_URL` — recibe un `POST` JSON `{title, message}` (Slack/Discord/n8n/Make).
 - `NTFY_SERVER` + `NTFY_TOPIC` — push al celular con ntfy.
 
+El programa lee estas variables del entorno; no carga el archivo `.env` por sí
+solo.
+
 ### Programación (cron)
 
 ```cron
@@ -76,23 +80,47 @@ sigue la fuerza del USD frente a una canasta. Para CLP se usaría otra fuente.)
 
 ## Salida de ejemplo (corrida real)
 
-Reporte generado contra la API el 2026-10-23 (ver
-[`examples/sample_reporte.md`](examples/sample_reporte.md) y
-[`examples/sample_serie.csv`](examples/sample_serie.csv)):
+Reporte generado contra la API el 2026-10-23 con `config.example.yaml` (las
+cinco divisas). Abajo va el resumen completo; el archivo entero, con la
+sección «Lectura», está en
+[`examples/sample_reporte.md`](examples/sample_reporte.md), y la serie diaria
+en [`examples/sample_serie.csv`](examples/sample_serie.csv):
 
 ```
 # Reporte de tipos de cambio — base USD
 
+- Generado: 2026-10-23 20:51 UTC
 - Período: 2026-10-09 → 2026-10-23 (11 días hábiles)
 - Fuente: Banco Central Europeo vía API pública Frankfurter (sin API key).
 
+## Resumen por divisa
+
 | Divisa | Último (1 USD =) | Var. día | Var. período | Mín | Máx | Promedio | Tendencia |
 |---|---:|---:|---:|---:|---:|---:|:--|
-| EUR | 0.8934 | +0.11% | +0.12% | 0.8887 | 0.8944 | 0.8921 | ▅█▇▆▅▁▃▄▂▅▆ |
-| MXN | 18.7823 | +0.11% | +3.20% | 18.2001 | 18.7823 | 18.4708 | ▁▂▂▂▄▃▄▄▄▇█ |
+| EUR | 0.8934 | +0.11% | +0.12% | 0.8887 | 0.8944 | 0.8921 | `▅█▇▆▅▁▃▄▂▅▆` |
+| BRL | 5.0465 | -0.05% | +0.83% | 4.9923 | 5.0828 | 5.0332 | `▁▁▂▃▆█▅▃▃▅▅` |
+| MXN | 18.7823 | +0.11% | +3.20% | 18.2001 | 18.7823 | 18.4708 | `▁▂▂▂▄▃▄▄▄▇█` |
+| GBP | 0.7480 | +0.06% | -1.11% | 0.7462 | 0.7564 | 0.7515 | `█▇▆▆▆▃▃▃▁▁▂` |
+| JPY | 156.8000 | -0.16% | -0.92% | 156.8000 | 158.6000 | 157.9564 | `▆█▆▇▅▅▆▆▅▁▁` |
 ```
 
-Alerta real enviada a un webhook (umbral 0.1 %):
+### Ejemplo de alerta (corrida aparte, solo EUR y JPY)
+
+Con el umbral de `config.example.yaml` (1.0 %) ninguna divisa se movió lo
+suficiente ese día, así que para mostrar una alerta se hizo, el mismo día,
+una corrida aparte contra la API con esta configuración reducida (los valores
+de EUR y JPY que trajo coinciden con los del reporte):
+
+```yaml
+base: "USD"
+symbols: ["EUR", "JPY"]
+days: 14
+alert_threshold_pct: 0.1
+out_dir: "output"
+```
+
+La alerta se envió de verdad a un receptor webhook local de prueba en
+`127.0.0.1`, y este es el cuerpo que recibió:
 
 ```json
 {
@@ -100,6 +128,10 @@ Alerta real enviada a un webhook (umbral 0.1 %):
   "message": "Divisas que se movieron más de 0.10% en el último día:\n- EUR: +0.11% (ahora 0.8934)\n- JPY: -0.16% (ahora 156.8000)"
 }
 ```
+
+MXN no aparece porque esa corrida solo seguía EUR y JPY, no porque no se
+moviera: en el reporte subió +0.11 % en el último día. Con las cinco divisas y
+el mismo umbral de 0.1 %, la alerta habría listado EUR, MXN y JPY.
 
 ## Tests
 
